@@ -1,0 +1,17 @@
+# Credentials & local configs
+.my.cnf
+*.env
+*.key
+*.pem
+
+# Database dumps & logs
+*.sql
+*.sql.gz
+*.sha256
+*.log
+
+# Private study drafts & OS clutter
+*.docx
+*.pdf
+Thumbs.db
+.DS_Store
