@@ -1,49 +1,37 @@
-# 03 — SLA Tiers, Auto-Routing & Escalation Matrix
+# 03 — SLA Tiers & Escalation Matrix
 
-| Field | Value |
-| :--- | :--- |
-| **Document ID** | `DOC-003` |
-| **Version / Status** | `v1.0` — Published (Lab-Verified) |
-| **System** | **osTicket v1.18.5** (`http://tickets.corp.local/scp`) |
-| **Validated Against** | `14 / 14` closed tickets (`TKT-001`–`TKT-014`) |
+Every ticket in osTicket routes automatically by Help Topic into one of three departments and four SLA targets. I kept the rules simple so routine fixes stay with Tier-1 and sensitive or domain-wide issues jump straight to the right queue.
 
----
+## SLA Targets
 
-## 1. SLA Plan Definitions
-
-| SLA Plan | Target Resolution | Intended Impact | Example Lab Tickets |
+| SLA | Target | Used For | Lab Tickets |
 | :--- | :--- | :--- | :--- |
-| **`P1 - Critical`** | **`4 hours`** | Security incident, domain trust failure, NTP drift, or broken core GPO | `TKT-006` (`#608769`), `TKT-007` (`#467283`), `TKT-009` (`#760463`), `TKT-011` (`#159759`), `TKT-013` (`#120216`) |
-| **`P2 - High`** | **`8 hours`** | User unable to sign in, DNS failure, or broken workstation networking | `TKT-001` (`#872705`), `TKT-002` (`#494456`), `TKT-003` (`#402737`), `TKT-004` (`#397710`), `TKT-005` (`#335897`) |
-| **`P3 - Normal`** | **`24 hours`** | Single-user print spooler crash or disk cleanup check | `TKT-010` (`#872866`), `TKT-012` (`#287758`) |
-| **`P4 - Low`** | **`72 hours`** | Standard onboarding request or non-urgent permission adjustment | `TKT-008` (`#660663`), `TKT-014` (`#797099`) |
+| **`P1 - Critical`** | **`4h`** | Security incidents, broken domain trust, NTP drift, broken core GPOs | `TKT-006`, `TKT-007`, `TKT-009`, `TKT-011`, `TKT-013` |
+| **`P2 - High`** | **`8h`** | Account lockouts, password resets, DNS or workstation network outages | `TKT-001`, `TKT-002`, `TKT-003`, `TKT-004`, `TKT-005` |
+| **`P3 - Normal`** | **`24h`** | Single-user print spooler crash or disk cleanup check | `TKT-010`, `TKT-012` |
+| **`P4 - Low`** | **`72h`** | Onboarding requests and non-urgent share permissions | `TKT-008`, `TKT-014` |
 
-## 2. Measured Proof of SLA Performance (Sample Verified Tickets)
+## Actual Times Recorded
 
-| Lab Ticket | osTicket ID | Priority / SLA | Actual Resolution Time | Result |
-| :--- | :--- | :--- | :--- | :--- |
-| **`TKT-013`** (Payroll Phishing) | `#120216` | `Emergency` / `P1 - Critical` (`4h`) | **`10 min`** (`1:28 AM` → `1:38 AM`) | **SLA Met (`96%` headroom)** |
-| **`TKT-002`** (AD Password Reset) | `#494456` | `P2 - High` (`8h`) | **`15 min`** | **SLA Met** |
-| **`TKT-003`** (Disabled Account Hold) | `#402737` | `P2 - High` (`8h`) | **`18 min`** | **SLA Met** |
-| **`TKT-004`** (DNS Failure) | `#397710` | `P2 - High` (`8h`) | **`23 min`** | **SLA Met** |
-| **`TKT-001`** (AD Lockout) | `#872705` | `P2 - High` (`8h`) | **`53 min`** | **SLA Met (`KB-001`)** |
+- **`TKT-013`** (Payroll phishing, `P1 - Critical` / `4h`): **`10 min`** (`1:28 AM` → `1:38 AM`)
+- **`TKT-002`** (AD password reset, `P2 - High` / `8h`): **`15 min`**
+- **`TKT-003`** (Disabled account hold, `P2 - High` / `8h`): **`18 min`**
+- **`TKT-004`** (DNS failure, `P2 - High` / `8h`): **`23 min`**
+- **`TKT-001`** (AD lockout, `P2 - High` / `8h`): **`53 min`** (`KB-001`)
 
-## 3. Department Routing & Escalation Matrix
+## Routing & When to Escalate
 
-| Help Topic | Assigned Department | Handler Role | When to Escalate Further |
+| Help Topic | Department | Handled By | Escalate When |
 | :--- | :--- | :--- | :--- |
-| Account Access / Lockout / Password Reset | **`IT Help Desk`** | `Tier1 Agent` (`t1.agent`) | Repeated lockouts from unknown host/IP → `Security & Compliance` (`P1`) |
-| Hardware & Workstations | **`IT Help Desk`** | `Tier1 Agent` (`t1.agent`) | Multi-user print server crash or bad driver → `IT Infrastructure` (`P1`/`P2`) |
-| Onboarding & Permissions | **`IT Help Desk`** | `Tier1 Agent` (`t1.agent`) | Disabled account reactivation request → Hold pending written HR/manager approval |
-| Network & DNS | **`IT Infrastructure`** | `IT Admin` (`ostadmin`)* | Multi-subnet outage or DHCP exhaustion → Senior Network Engineer |
-| Domain & Group Policy | **`IT Infrastructure`** | `IT Admin` (`ostadmin`)* | Persistent `0x56` after repair or replication errors → Domain Admin |
-| Security / Phishing Incident | **`Security & Compliance`** | `IT Admin` (`ostadmin`)* | Credential entered or link clicked → Immediate host isolation & password reset |
+| Account Access / Lockout / Reset | `IT Help Desk` | `Tier1 Agent` | Repeated lockouts from unknown host/IP → `Security & Compliance` (`P1`) |
+| Hardware & Workstations | `IT Help Desk` | `Tier1 Agent` | Bad driver or multiple users affected → `IT Infrastructure` (`P1`/`P2`) |
+| Onboarding & Permissions | `IT Help Desk` | `Tier1 Agent` | Disabled account requested back → hold pending written HR/manager approval |
+| Network & DNS | `IT Infrastructure` | `IT Admin`* | Multi-subnet outage or DHCP exhaustion → Senior Network Engineer |
+| Domain & Group Policy | `IT Infrastructure` | `IT Admin`* | Trust fails again after repair or replication breaks → Domain Admin |
+| Security / Phishing Incident | `Security & Compliance` | `IT Admin`* | Link clicked or password entered → isolate PC and reset password immediately |
 
-*\*In v2, dedicated Tier-2 specialist logins will replace `IT Admin` for `IT Infrastructure` and `Security & Compliance`.*
+*\*In v2, dedicated Tier-2 logins replace `IT Admin` for specialist queues.*
 
-## 4. Ticket Closure Standard (100% Compliance Across 14 Tickets)
+## Closure Standard
 
-Every closed ticket contains **3 thread entries**:
-1. **Requester Submission** — Clear symptom reported by the end user.
-2. **IT-Only Internal Note** — Root cause, exact PowerShell/diagnostic commands, observed output, and zero plaintext credentials.
-3. **User-Facing Resolution Reply** — Plain-English confirmation (canned response on `IT Help Desk`, tailored manual reply on escalated queues).
+All **14 closed tickets** have **3 thread entries**: the user's request, an IT-only internal note (root cause, commands, output, zero passwords), and a plain-English reply.

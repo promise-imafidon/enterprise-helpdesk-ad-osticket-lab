@@ -1,63 +1,30 @@
-# 02 — Ticketing System Deployment & Enterprise Controls
+# 02 — Ticketing Deployment (osTicket v1.18.5)
 
-| Field | Value |
-| :--- | :--- |
-| **Document ID** | `DOC-002` |
-| **Version / Status** | `v1.0` — Published (Lab-Verified) |
-| **Platform** | **osTicket v1.18.5** on Ubuntu Server (`tkt01` / `192.168.10.20`) |
-| **Database** | MariaDB `osticket_db` (dedicated user: `osticket_user`) |
-| **Web Endpoint** | `http://tickets.corp.local/` & `http://tickets.corp.local/scp` |
+I deployed **osTicket v1.18.5** on **`TKT01-Ubuntu`** (`192.168.10.20`) running headless in VirtualBox (`Start without GUI`) to save RAM while keeping the help desk online in the background.
 
----
+## Stack & Post-Install Hardening
 
-## 1. Deployment Stack (Verified)
+- **Runtime:** Apache2 + **PHP `8.5.4`** + MariaDB (`osticket_db`, dedicated user `osticket_user`). I skipped `php-imap` on purpose since email fetching is saved for v2.
+- **App path:** `/var/www/osticket`
+- **Hardening:** Set `ost-config.php` to **`0644`** and deleted `/var/www/osticket/setup/` so nobody can re-run the installer.
 
-- **Web & Runtime:** Apache2 + **PHP `8.5.4`** (`php-imap` omitted intentionally — external mail fetching deferred to v2).
-- **Application Path:** `/var/www/osticket`
-- **Hardening Completed Post-Install:**
-  - Set `ost-config.php` permissions to **`0644`**.
-  - Deleted `/var/www/osticket/setup/` directory completely to block re-installation attacks.
-- **Headless Operation:** `TKT01-Ubuntu` runs in VirtualBox via **`Start without GUI`** to conserve host RAM while serving osTicket continuously.
+## Three Best Practices I Built In
 
-## 2. Three Enterprise Best Practices Implemented
+1. **Internal DNS instead of raw IPs** — Added both `A` (`tickets.corp.local` → `192.168.10.20`) and `PTR` (`192.168.10.20` → `tickets.corp.local`) records on `DC01`. Users hit **`http://tickets.corp.local/`** and agents use `/scp`.
+2. **Least-privilege accounts everywhere** —
+   - **`HelpDesk-Tier1`** (`t1.agent`): delegated on `OU=Departments` only—not Domain Admin.
+   - **`t1.agent` in osTicket**: non-admin, `Expanded Access`, **`IT Help Desk` only**.
+   - **`ostadmin` (`IT Admin`)**: `All Access` added under `Extended Access` for `IT Infrastructure` and `Security & Compliance`.
+   - **`osticket_user`**: scoped strictly to `osticket_db`.
+3. **Repeatable DB backups** — Took an initial `145K` SQL dump (`~/backups/osticket_db_phase2_2026-12-23.sql`), then wrapped ongoing backups in [`scripts/backup-tickets-db.sh`](../scripts/backup_tickets_db.sh) (`umask 077`, `--single-transaction`, `gzip -t`, `.sha256` checksum, 14-day cleanup, zero CLI passwords).
 
-### A. Internal DNS Hostname (No Raw IP Access)
-Created both forward (**`A`**) and reverse (**`PTR`**) records inside Windows DNS Manager on `DC01`:
-- **`tickets.corp.local` → `192.168.10.20`** (`A` record)
-- **`192.168.10.20` → `tickets.corp.local`** (`PTR` record)
-- **Proof:** Verified end-to-end resolution from `CL01` (`TKT-004` / `#397710`) after restoring `Corpnet` DNS from `192.168.10.99` to `192.168.10.10`.
-
-### B. Least-Privilege Access Model
-
-| Layer | Account / Group | Access Scope |
-| :--- | :--- | :--- |
-| Active Directory | `HelpDesk-Tier1` (`t1.agent`) | Delegated control on `OU=Departments` only (not Domain Admin) |
-| osTicket Admin | `ostadmin` (`IT Admin`) | Primary: `IT Help Desk`; `Extended Access` (`All Access`) added for `IT Infrastructure` & `Security & Compliance` |
-| osTicket Tier-1 Agent | `t1.agent` (`Tier1 Agent`) | Non-admin, **`Expanded Access`**, **`IT Help Desk` only** |
-| Database | `osticket_user` | Dedicated MariaDB account scoped to `osticket_db` only |
-| End Users | `j.smith`, `m.jones`, `s.jenkins` | Self-service portal only (`http://tickets.corp.local/`) |
-
-- **Proof of Separation:** On the final Closed Tickets dashboard (`Figure 24`), `Tier1 Agent` closed **7** `IT Help Desk` tickets while `IT Admin` closed **7** escalated `IT Infrastructure` and `Security & Compliance` tickets.
-
-### C. Repeatable Backup & Recovery
-- **Initial Verified Baseline Backup:** `~/backups/osticket_db_phase2_2026-12-23.sql` (`145K`).
-- **Automated Backup Script:** [scripts/backup-tickets-db.sh](https://www.google.com/search?q=..%2Fscripts%2Fbackup-tickets-db.sh)
-  - Restrictive **`umask 077`**, zero plaintext passwords on CLI.
-  - InnoDB-safe **`--single-transaction`** dump compressed to `.sql.gz` via atomic `.tmp` rename.
-  - Automatic **`gzip -t`** corruption check + **`.sha256`** checksum file + **14-day retention** cleanup.
-- **VM Protection:** Clean Hypervisor snapshots taken at phase checkpoints.
-
-## 3. Configuration Summary (Phase 3)
+## Phase 3 Configuration
 
 - **3 Departments:** `IT Help Desk` *(default)*, `IT Infrastructure`, `Security & Compliance`
-- **4 SLA Plans:** `P1 - Critical` (`4h`), `P2 - High` (`8h`), `P3 - Normal` (`24h`), `P4 - Low` (`72h`)
-- **6 Auto-Routing Help Topics:** Route incoming user tickets automatically to the right queue and SLA.
-- **3 Canned Responses** *(scoped to `IT Help Desk`)*: `Account Lockout Resolved (AD)`, `Password Reset Completed`, `Ticket Escalated to Specialist Team`.
+- **4 SLAs:** `P1 - Critical` (`4h`), `P2 - High` (`8h`), `P3 - Normal` (`24h`), `P4 - Low` (`72h`)
+- **6 Help Topics:** Auto-route tickets straight to the right department and SLA
+- **3 Canned Responses** *(`IT Help Desk` only)*: `Account Lockout Resolved (AD)`, `Password Reset Completed`, `Ticket Escalated to Specialist Team`
 
-## 4. Deferred to v2 (Intentional Scope Control)
+## Left for v2
 
-- External IMAP/SMTP fetching or local `hMailServer`/`Mailpit` (`@corp.local` MX)
-- LDAP/AD authentication sync & SSO (SAML/OIDC)
-- Internal HTTPS (TLS) certificate for `tickets.corp.local`
-- Daily `cron` scheduling for `backup-tickets-db.sh` (`chmod 600 ~/.my.cnf`)
-- Inter-subnet routing for `CL02` (`192.168.50.20`) to reach `192.168.10.20`
+External IMAP/SMTP or local mail server (`@corp.local` MX), LDAP/AD sync & SSO, HTTPS (TLS) on `tickets.corp.local`, daily `cron` backup (`chmod 600 ~/.my.cnf`), inter-subnet routing for `CL02` (`192.168.50.x`), and separate Tier-2 specialist logins.
